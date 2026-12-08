@@ -1,0 +1,75 @@
+#!/bin/zsh
+
+SESSION="ksu"
+DIR="/home/dima853/ksu/src"
+TCPDUMP_BIN="$(which tcpdump)"
+PROCS=(onion_node1 onion_node2 onion_node3 local_sender peer_server local_receiver translator client)
+
+case "$1" in
+    start)
+        sudo -v
+
+        # 1. graceful stop
+        for p in $PROCS; do pkill -TERM -x "$p" 2>/dev/null; done
+        sleep 0.5
+        for p in $PROCS; do pkill -KILL -x "$p" 2>/dev/null; done
+        sudo ip -force link set dev lo xdp off 2>/dev/null
+
+        # 2. capabilities
+        sudo setcap cap_bpf,cap_sys_admin,cap_perfmon,cap_net_admin,cap_ipc_lock,cap_sys_resource+ep "$DIR/local_sender"
+        sudo setcap cap_net_raw,cap_net_admin+eip "$TCPDUMP_BIN"
+
+        # 3. чистая сессия
+        tmux kill-session -t $SESSION 2>/dev/null
+        tmux new-session -d -s $SESSION -c $DIR
+
+        # 6 панелей
+        tmux split-window -h -t $SESSION:0.0 -c $DIR
+        tmux split-window -h -t $SESSION:0.1 -c $DIR
+        tmux split-window -v -t $SESSION:0.0 -c $DIR
+        tmux split-window -v -t $SESSION:0.1 -c $DIR
+        tmux split-window -v -t $SESSION:0.2 -c $DIR
+        tmux select-layout -t $SESSION:0 tiled
+
+        # Ноды в фоне (конкретные имена!)
+        tmux send-keys -t $SESSION:0.0 "nohup ./onion_node1 > /tmp/node1.log 2>&1 &" Enter
+        sleep 0.3
+        tmux send-keys -t $SESSION:0.0 "nohup ./onion_node2 > /tmp/node2.log 2>&1 &" Enter
+        sleep 0.3
+        tmux send-keys -t $SESSION:0.0 "nohup ./onion_node3 > /tmp/node3.log 2>&1 &" Enter
+        sleep 0.5
+
+        # Панель 0: Translator
+        tmux send-keys -t $SESSION:0.0 "./translator 4443" Enter
+        sleep 0.5
+
+        # Панель 1: Local Receiver
+        tmux send-keys -t $SESSION:0.1 "./local_receiver" Enter
+        sleep 0.5
+
+        # Панель 2: Local Sender (Node0)
+        tmux send-keys -t $SESSION:0.2 "./local_sender" Enter
+        sleep 1.5
+
+        # Панель 3: Peer Server
+        tmux send-keys -t $SESSION:0.3 "./peer_server" Enter
+        sleep 0.5
+
+        # Панель 4: Client
+        tmux send-keys -t $SESSION:0.4 "sleep 1 && ./client" Enter
+        sleep 0.5
+
+        # Панель 5: tcpdump
+        tmux send-keys -t $SESSION:0.5 "tcpdump -i lo -nn -A -s0 'udp port 5001 or udp port 5002 or udp port 5003 or udp port 40000 or udp port 4443 or udp port 40002 or udp port 40003'" Enter
+
+        tmux attach-session -t $SESSION
+        ;;
+    stop)
+        for p in $PROCS; do pkill -TERM -x "$p" 2>/dev/null; done
+        sleep 0.3
+        for p in $PROCS; do pkill -KILL -x "$p" 2>/dev/null; done
+        sudo ip -force link set dev lo xdp off 2>/dev/null
+        tmux kill-session -t $SESSION 2>/dev/null
+        ;;
+    *) echo "Использование: $0 {start|stop}"; exit 1 ;;
+esac
