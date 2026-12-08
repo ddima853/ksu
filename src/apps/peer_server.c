@@ -37,8 +37,8 @@ int main() {
 
     uint8_t my_sec[64], my_pub[32];
     uint8_t cli_sec[64], cli_pub[32];
-    if (load_id_key("server.key", my_sec, my_pub) < 0) { close(sock); return 1; }
-    if (load_id_key("client.key", cli_sec, cli_pub) < 0) { close(sock); return 1; }
+    if (load_id_key("keys/server.key", my_sec, my_pub) < 0) { close(sock); return 1; }
+    if (load_id_key("keys/client.key", cli_sec, cli_pub) < 0) { close(sock); return 1; }
     (void)cli_sec;
 
     printf("[Server] Ожидание на порту %d...\n", SERVER_PORT);
