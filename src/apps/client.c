@@ -8,7 +8,7 @@
 #include "ksu_handshake.h"
 #include "monocypher.h"
 #include <sys/random.h>  
-#include "ksu_session.h"
+#include "ksx_session.h"
 
 static const int LOCAL_SERVER_PORT = 40000;
 static const char *LOCAL_SERVER_IP = "192.168.122.1";

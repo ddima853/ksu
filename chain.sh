@@ -1,7 +1,9 @@
 #!/bin/zsh
 
 SESSION="ksu"
-DIR="/home/dima853/ksu/src"
+DIR="/home/dima853/ksu"
+BIN_DIR="$DIR/bin"
+KEYS_DIR="$DIR/keys"
 TCPDUMP_BIN="$(which tcpdump)"
 PROCS=(onion_node1 onion_node2 onion_node3 local_sender peer_server local_receiver translator client)
 
@@ -16,7 +18,7 @@ case "$1" in
         sudo ip -force link set dev lo xdp off 2>/dev/null
 
         # 2. capabilities
-        sudo setcap cap_bpf,cap_sys_admin,cap_perfmon,cap_net_admin,cap_ipc_lock,cap_sys_resource+ep "$DIR/local_sender"
+        sudo setcap cap_bpf,cap_sys_admin,cap_perfmon,cap_net_admin,cap_ipc_lock,cap_sys_resource+ep "$BIN_DIR/local_sender"
         sudo setcap cap_net_raw,cap_net_admin+eip "$TCPDUMP_BIN"
 
         # 3. чистая сессия
@@ -29,34 +31,34 @@ case "$1" in
         tmux split-window -v -t $SESSION:0.0 -c $DIR
         tmux split-window -v -t $SESSION:0.1 -c $DIR
         tmux split-window -v -t $SESSION:0.2 -c $DIR
-        tmux select-layout -t $SESSION:0 tiled
+        select-layout -t $SESSION:0 tiled
 
-        # Ноды в фоне (конкретные имена!)
-        tmux send-keys -t $SESSION:0.0 "nohup ./onion_node1 > /tmp/node1.log 2>&1 &" Enter
+        # Ноды в фоне
+        tmux send-keys -t $SESSION:0.0 "nohup $BIN_DIR/onion_node1 > /tmp/node1.log 2>&1 &" Enter
         sleep 0.3
-        tmux send-keys -t $SESSION:0.0 "nohup ./onion_node2 > /tmp/node2.log 2>&1 &" Enter
+        tmux send-keys -t $SESSION:0.0 "nohup $BIN_DIR/onion_node2 > /tmp/node2.log 2>&1 &" Enter
         sleep 0.3
-        tmux send-keys -t $SESSION:0.0 "nohup ./onion_node3 > /tmp/node3.log 2>&1 &" Enter
+        tmux send-keys -t $SESSION:0.0 "nohup $BIN_DIR/onion_node3 > /tmp/node3.log 2>&1 &" Enter
         sleep 0.5
 
         # Панель 0: Translator
-        tmux send-keys -t $SESSION:0.0 "./translator 4443" Enter
+        tmux send-keys -t $SESSION:0.0 "$BIN_DIR/translator 4443" Enter
         sleep 0.5
 
         # Панель 1: Local Receiver
-        tmux send-keys -t $SESSION:0.1 "./local_receiver" Enter
+        tmux send-keys -t $SESSION:0.1 "$BIN_DIR/local_receiver" Enter
         sleep 0.5
 
         # Панель 2: Local Sender (Node0)
-        tmux send-keys -t $SESSION:0.2 "./local_sender" Enter
+        tmux send-keys -t $SESSION:0.2 "$BIN_DIR/local_sender" Enter
         sleep 1.5
 
         # Панель 3: Peer Server
-        tmux send-keys -t $SESSION:0.3 "./peer_server" Enter
+        tmux send-keys -t $SESSION:0.3 "$BIN_DIR/peer_server" Enter
         sleep 0.5
 
         # Панель 4: Client
-        tmux send-keys -t $SESSION:0.4 "sleep 1 && ./client" Enter
+        tmux send-keys -t $SESSION:0.4 "sleep 1 && $BIN_DIR/client" Enter
         sleep 0.5
 
         # Панель 5: tcpdump
