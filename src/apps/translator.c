@@ -100,11 +100,10 @@ int main(int argc, char **argv) {
 			if (cmd == 0x01) {
 				int idx = find_by_addr((struct sockaddr_in*)&from);
 				if (idx < 0) {
-					if (n_peers >= MAX_PEERS) continue; // warning 
+					if (n_peers >= MAX_PEERS) continue;
 					idx = n_peers++;
 					peers[idx].addr = *(struct sockaddr_in*)&from;
 				}
-
 				memcpy(peers[idx].id, id, ID_LEN);
 				peers[idx].last_seen = now;
 				printf("[POINT] + peer %02x%02x...\n", id[0], id[1]);
@@ -113,9 +112,21 @@ int main(int argc, char **argv) {
 				if (dst >= 0) {
 					sendto(sock, data, dlen, 0, (struct sockaddr*)&peers[dst].addr, sizeof(peers[dst].addr));
 				}
-
 				int src = find_by_addr((struct sockaddr_in*)&from);
 				if (src >= 0) peers[src].last_seen = now;
+			} else {
+				// onion 
+				if (n >= 24 + ID_LEN + 2) {
+					int dst = find_by_id(buf + 24); printf("[POINT] onion cmd=%02x peer=%02x%02x dst=%d n=%zd\n", buf[0], buf[24], buf[25], dst, n);
+					if (dst >= 0) {
+						sendto(sock, buf + 24 + ID_LEN, n - 24 - ID_LEN, 0,
+						       (struct sockaddr*)&peers[dst].addr, sizeof(peers[dst].addr));
+						printf("[POINT] -> onion %zd байт к peer %02x%02x\n",
+						       n - 24 - ID_LEN, buf[24], buf[25]);
+					}
+					int src = find_by_addr((struct sockaddr_in*)&from);
+					if (src >= 0) peers[src].last_seen = now;
+				}
 			}
 		}
 	}

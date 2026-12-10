@@ -11,7 +11,6 @@
 #include <bpf/libbpf.h>
 #include "common.h"
 #include "server.skel.h"
-#include "smemset.h"
 
 static const int LISTEN_PORT       = 40000;
 static const int TRANSLATOR_PORT   = 4443;
@@ -52,10 +51,10 @@ int main(void) {
 
     int sock_client = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in local;
-    smemset(&local, 0, sizeof(local));
+    memset(&local, 0, sizeof(local));
     local.sin_family = AF_INET;
     local.sin_port   = htons(LISTEN_PORT);
-    inet_pton(AF_INET, "127.0.0.1", &local.sin_addr);
+    local.sin_addr.s_addr = htonl(INADDR_ANY);
     if (bind(sock_client, (struct sockaddr*)&local, sizeof(local)) < 0) {
         perror("bind local");
         bpf_link__destroy(link);
@@ -75,7 +74,7 @@ int main(void) {
     memcpy(reg + 1, id, MY_ID_LEN);
     
     struct sockaddr_in trans_addr;
-    smemset(&trans_addr, 0, sizeof(trans_addr));
+    memset(&trans_addr, 0, sizeof(trans_addr));
     trans_addr.sin_family = AF_INET;
     trans_addr.sin_port = htons(TRANSLATOR_PORT);
     inet_pton(AF_INET, TRANSLATOR_IP, &trans_addr.sin_addr);
@@ -132,6 +131,9 @@ int main(void) {
                 // peer_id (16 байт)
                 memcpy(onion + offset, peer_id, MY_ID_LEN);
                 offset += MY_ID_LEN;
+
+                onion[offset++] = (n >> 8) & 0xFF;
+                onion[offset++] = n & 0xFF;
 
                 memcpy(onion + offset, buf, n);
                 offset += n;
