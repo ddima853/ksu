@@ -1,136 +1,224 @@
+#include "ksx_session.h"
+#include "monocypher.h"
+#include <arpa/inet.h>
+#include <openssl/sha.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
-#include <arpa/inet.h>
-#include <sys/socket.h>
 #include <sys/select.h>
+#include <sys/socket.h>
 #include <time.h>
+#include <unistd.h>
 
 enum {
-    MAX_PEERS        = 1024,
-    ID_LEN           = 16,
-    BUF_SIZE         = 65536,
+    MAX_PEERS = 1024,
+    ID_LEN = 16,
+    BUF_SIZE = 65536,
     PEER_TIMEOUT_SEC = 120
 };
 
+static const char TRANSLATOR_HASH[] =
+    "a1b2c3d4e5f6789012345678901234567890abcdef";
+static uint8_t SERVICE_KEY[32];
+#define KSX_TYPE_PUBLISH 0x10
+#define KSX_TYPE_FETCH 0x20
+#define KSX_TYPE_LIST 0x21
+#define NAMES_SERVICE_ID 0x43
+#define MAX_NAMES 64
+#define NAME_LEN 64
+static char g_names[MAX_NAMES][NAME_LEN];
+static int g_n_names = 0;
 struct peer {
-	uint8_t id[ID_LEN];
-	struct sockaddr_in addr;
-	time_t last_seen;
+    uint8_t id[ID_LEN];
+    struct sockaddr_in addr;
+    time_t last_seen;
 };
+static struct peer peers[MAX_PEERS];
+static int n_peers = 0;
 
-struct peer peers[MAX_PEERS];
-int n_peers = 0;
-
-static int find_by_id(const uint8_t *id) {
-	for (int i = 0; i < n_peers; i++) {
-		if (memcmp(peers[i].id, id, ID_LEN) == 0) {
-			return i;
-		}
-	}
-
-	return -1;
+static void derive_service_key(void) {
+    SHA256((const unsigned char *)TRANSLATOR_HASH, strlen(TRANSLATOR_HASH),
+           SERVICE_KEY);
 }
-
-static int find_by_addr(const struct sockaddr_in *a) {
-    for (int i = 0; i < n_peers; i++) {
-        if (peers[i].addr.sin_addr.s_addr == a->sin_addr.s_addr &&
-            peers[i].addr.sin_port        == a->sin_port)
+static int find_by_id(const uint8_t *id) {
+    for (int i = 0; i < n_peers; i++)
+        if (!memcmp(peers[i].id, id, ID_LEN))
             return i;
-    }
     return -1;
+}
+static int find_by_addr(const struct sockaddr_in *a) {
+    for (int i = 0; i < n_peers; i++)
+        if (peers[i].addr.sin_addr.s_addr == a->sin_addr.s_addr &&
+            peers[i].addr.sin_port == a->sin_port)
+            return i;
+    return -1;
+}
+static void store_name(const uint8_t *d, int len) {
+    if (len <= 0 || len >= NAME_LEN)
+        return;
+    for (int i = 0; i < g_n_names; i++)
+        if (!memcmp(g_names[i], d, (size_t)len))
+            return;
+    if (g_n_names >= MAX_NAMES)
+        return;
+    memcpy(g_names[g_n_names], d, (size_t)len);
+    g_names[g_n_names][len] = '\0';
+    g_n_names++;
+    printf("[Names] + %s  (total %d)\n", g_names[g_n_names - 1], g_n_names);
+}
+static size_t build_list(uint8_t *out, size_t max) {
+    size_t off = 0;
+    for (int i = 0; i < g_n_names; i++) {
+        size_t l = strlen(g_names[i]);
+        if (off + l + 1 > max)
+            break;
+        memcpy(out + off, g_names[i], l + 1);
+        off += l + 1;
+    }
+    return off;
 }
 
 int main(int argc, char **argv) {
-	if (argc < 2) {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc < 2) {
         fprintf(stderr, "Usage: %s <port>\n", argv[0]);
         return 1;
     }
-
-	int port = atoi(argv[1]);
-
-	int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-	if (sock < 0) { perror("socket"); return 1; }
-	
-	struct sockaddr_in saddr = {0};
-	// smemset
-	saddr.sin_family      = AF_INET;
-    saddr.sin_addr.s_addr = INADDR_ANY; 
-    saddr.sin_port        = htons(port);
-
-	if (bind(sock, (struct sockaddr*)&saddr, sizeof(saddr)) < 0) {
-		perror("bind");
-		close(sock);
-		return 1;
-	}
-
-	uint8_t buf[65536];
-	// smemset ?
-	
-	for (;;) {
-		fd_set rfds; 
-		FD_ZERO(&rfds);
-		FD_SET(sock, &rfds);
-		struct timeval tv = {1, 0};
-		select(sock + 1, &rfds, NULL, NULL, &tv);
-
-		time_t now = time(NULL);
-
-		for (int i = 0; i < n_peers; ) {
-			if (now - peers[i].last_seen > PEER_TIMEOUT_SEC) {
-				peers[i] = peers[--n_peers];
-			} else {
-				i++;
-			} 
-		}
-
-		if (FD_ISSET(sock, &rfds)) {
-			struct sockaddr_storage from;
-			socklen_t fl = sizeof(from);
-			ssize_t n = recvfrom(sock, buf, sizeof(buf), 0, (struct sockaddr*)&from, &fl);
-            
-			if (n < 1 + ID_LEN) continue; // warning
-
-		    uint8_t  cmd  = buf[0];   
-			uint8_t *id   = buf + 1; 
-			uint8_t *data = buf + 1 + ID_LEN; 
-			ssize_t  dlen = n - 1 - ID_LEN;  
-			
-			if (cmd == 0x01) {
-				int idx = find_by_addr((struct sockaddr_in*)&from);
-				if (idx < 0) {
-					if (n_peers >= MAX_PEERS) continue;
-					idx = n_peers++;
-					peers[idx].addr = *(struct sockaddr_in*)&from;
-				}
-				memcpy(peers[idx].id, id, ID_LEN);
-				peers[idx].last_seen = now;
-				printf("[POINT] + peer %02x%02x...\n", id[0], id[1]);
-			} else if (cmd == 0x02) {
-				int dst = find_by_id(id);
-				if (dst >= 0) {
-					sendto(sock, data, dlen, 0, (struct sockaddr*)&peers[dst].addr, sizeof(peers[dst].addr));
-				}
-				int src = find_by_addr((struct sockaddr_in*)&from);
-				if (src >= 0) peers[src].last_seen = now;
-			} else {
-				// onion 
-				if (n >= 24 + ID_LEN + 2) {
-					int dst = find_by_id(buf + 24); printf("[POINT] onion cmd=%02x peer=%02x%02x dst=%d n=%zd\n", buf[0], buf[24], buf[25], dst, n);
-					if (dst >= 0) {
-						sendto(sock, buf + 24 + ID_LEN, n - 24 - ID_LEN, 0,
-						       (struct sockaddr*)&peers[dst].addr, sizeof(peers[dst].addr));
-						printf("[POINT] -> onion %zd байт к peer %02x%02x\n",
-						       n - 24 - ID_LEN, buf[24], buf[25]);
-					}
-					int src = find_by_addr((struct sockaddr_in*)&from);
-					if (src >= 0) peers[src].last_seen = now;
-				}
-			}
-		}
-	}
-
-	close(sock);
-	return 0;
+    int port = atoi(argv[1]);
+    int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sock < 0) {
+        perror("socket");
+        return 1;
+    }
+    struct sockaddr_in sa = {0};
+    sa.sin_family = AF_INET;
+    sa.sin_addr.s_addr = INADDR_ANY;
+    sa.sin_port = htons(port);
+    if (bind(sock, (struct sockaddr *)&sa, sizeof(sa)) < 0) {
+        perror("bind");
+        close(sock);
+        return 1;
+    }
+    derive_service_key();
+    printf("[Translator] SERVICE_KEY derived from TRANSLATOR_HASH\n");
+    struct ksx_session name_ksx;
+    ksx_session_init(&name_ksx, SERVICE_KEY);
+    uint8_t buf[BUF_SIZE];
+    for (;;) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(sock, &rfds);
+        struct timeval tv = {1, 0};
+        select(sock + 1, &rfds, NULL, NULL, &tv);
+        time_t now = time(NULL);
+        for (int i = 0; i < n_peers;) {
+            if (now - peers[i].last_seen > PEER_TIMEOUT_SEC)
+                peers[i] = peers[--n_peers];
+            else
+                i++;
+        }
+        if (!FD_ISSET(sock, &rfds))
+            continue;
+        struct sockaddr_storage from;
+        socklen_t fl = sizeof(from);
+        ssize_t n =
+            recvfrom(sock, buf, sizeof(buf), 0, (struct sockaddr *)&from, &fl);
+        if (n < 1 + ID_LEN)
+            continue;
+        uint8_t cmd = buf[0];
+        uint8_t *id = buf + 1;
+        uint8_t *data = buf + 1 + ID_LEN;
+        ssize_t dlen = n - 1 - ID_LEN;
+        if (cmd == 0x01) {
+            int idx = find_by_addr((struct sockaddr_in *)&from);
+            if (idx < 0) {
+                if (n_peers >= MAX_PEERS)
+                    continue;
+                idx = n_peers++;
+                peers[idx].addr = *(struct sockaddr_in *)&from;
+            }
+            memcpy(peers[idx].id, id, ID_LEN);
+            peers[idx].last_seen = now;
+            printf("[POINT] + peer %02x%02x...\n", id[0], id[1]);
+        } else if (cmd == 0x02) {
+            int dst = find_by_id(id);
+            if (dst >= 0)
+                sendto(sock, data, dlen, 0, (struct sockaddr *)&peers[dst].addr,
+                       sizeof(peers[dst].addr));
+            int src = find_by_addr((struct sockaddr_in *)&from);
+            if (src >= 0)
+                peers[src].last_seen = now;
+        } else if (cmd == 0x17) {
+            uint8_t rt;
+            uint8_t pl[8192];
+            int dl = ksx_session_unpack(&name_ksx, buf, (size_t)n, &rt, pl,
+                                        sizeof(pl));
+            if (dl < 0) {
+                printf("[Names] дроп KSX (прямой)\n");
+                continue;
+            }
+            if (rt == KSX_TYPE_PUBLISH)
+                store_name(pl, dl);
+            else if (rt == KSX_TYPE_FETCH) {
+                uint8_t list[4096];
+                size_t ll = build_list(list, sizeof(list));
+                uint8_t pkt[8192];
+                size_t p = ksx_session_pack(&name_ksx, KSX_TYPE_LIST, list, ll,
+                                            pkt, sizeof(pkt));
+                sendto(sock, pkt, p, 0, (struct sockaddr *)&from, fl);
+                printf("[Names] отдал список (прямой): %d имён\n", g_n_names);
+            }
+        } else {
+            /* [reply:24][AS_enc:6][nonce:16][peer_id:16][len:2][KSX][pad] */
+            if (n < 46 + ID_LEN + 2)
+                continue;
+            uint8_t *peer_id = buf + 46;
+            if (peer_id[0] == NAMES_SERVICE_ID) {
+                uint8_t rt;
+                uint8_t pl[8192];
+                int dl = ksx_session_unpack(
+                    &name_ksx, buf + 64, (size_t)(n - 64), &rt, pl, sizeof(pl));
+                if (dl < 0) {
+                    printf("[Names] дроп KSX (onion)\n");
+                    continue;
+                }
+                if (rt == KSX_TYPE_PUBLISH)
+                    store_name(pl, dl);
+                else if (rt == KSX_TYPE_FETCH) {
+                    uint8_t list[4096];
+                    size_t ll = build_list(list, sizeof(list));
+                    uint8_t kp[8192];
+                    size_t kl = ksx_session_pack(&name_ksx, KSX_TYPE_LIST, list,
+                                                 ll, kp, sizeof(kp));
+                    /* reply_pkt = [A2 A1 AS_sender AS_enc nonce] (buf[6..45]) +
+                     * KSX */
+                    uint8_t rp[8192];
+                    int ro = 0;
+                    memcpy(rp + ro, buf + 6, 40);
+                    ro += 40;
+                    memcpy(rp + ro, kp, kl);
+                    ro += (int)kl;
+                    struct sockaddr_in ra = {0};
+                    ra.sin_family = AF_INET;
+                    memcpy(&ra.sin_addr, buf, 4);
+                    memcpy(&ra.sin_port, buf + 4, 2);
+                    sendto(sock, rp, (size_t)ro, 0, (struct sockaddr *)&ra,
+                           sizeof(ra));
+                    printf("[Names] отдал список (onion): %d имён\n",
+                           g_n_names);
+                }
+            } else {
+                int dst = find_by_id(peer_id);
+                if (dst >= 0)
+                    sendto(sock, buf + 62, (size_t)(n - 62), 0,
+                           (struct sockaddr *)&peers[dst].addr,
+                           sizeof(peers[dst].addr));
+            }
+            int src = find_by_addr((struct sockaddr_in *)&from);
+            if (src >= 0)
+                peers[src].last_seen = now;
+        }
+    }
+    close(sock);
+    return 0;
 }

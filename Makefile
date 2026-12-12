@@ -31,7 +31,7 @@ $(BUILD_DIR)/%.o: %.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(BIN_DIR)/%: src/apps/%.c $(LIB_OBJS) | $(BIN_DIR)
-	$(CC) $(CFLAGS) $< $(LIB_OBJS) -o $@ -lm
+	$(CC) $(CFLAGS) $< $(LIB_OBJS) -o $@ -lm -lcrypto
 
 $(EBPF_DIR)/vmlinux.h:
 	bpftool btf dump file /sys/kernel/btf/vmlinux format c > $@
@@ -43,7 +43,7 @@ $(EBPF_DIR)/server.skel.h: $(EBPF_DIR)/server.bpf.o
 	$(BPFTOOL) gen skeleton $< > $@
 
 $(BIN_DIR)/local_sender: src/apps/local_sender.c $(EBPF_DIR)/server.skel.h $(LIB_OBJS) | $(BIN_DIR)
-	$(CC) $(CFLAGS) $< $(LIB_OBJS) -o $@ -lbpf -lelf -lz -lm
+	$(CC) $(CFLAGS) $< $(LIB_OBJS) -o $@ -lbpf -lelf -lz -lm -lcrypto
 
 ebpf: $(EBPF_DIR)/server.skel.h
 

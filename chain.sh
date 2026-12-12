@@ -5,7 +5,7 @@ DIR="/home/dima853/ksu"
 BIN_DIR="$DIR/bin"
 KEYS_DIR="$DIR/keys"
 TCPDUMP_BIN="$(which tcpdump)"
-PROCS=(onion_node1 onion_node2 onion_node3 local_sender peer_server local_receiver translator client)
+PROCS=(onion_node1 onion_node2 onion_node3 local_sender peer_server local_receiver client)
 
 case "$1" in
     start)
@@ -41,8 +41,8 @@ case "$1" in
         tmux send-keys -t $SESSION:0.0 "nohup $BIN_DIR/onion_node3 > /tmp/node3.log 2>&1 &" Enter
         sleep 0.5
 
-        # Панель 0: Translator
-        tmux send-keys -t $SESSION:0.0 "$BIN_DIR/translator 4443" Enter
+        # Панель 0: Проверка связности с Ubuntu translator
+        tmux send-keys -t $SESSION:0.0 "echo '=== Translator на Ubuntu 192.168.122.74:4443 ==='; ping -c 2 192.168.122.74; bash" Enter
         sleep 0.5
 
         # Панель 1: Local Receiver
@@ -62,7 +62,7 @@ case "$1" in
         sleep 0.5
 
         # Панель 5: tcpdump
-        tmux send-keys -t $SESSION:0.5 "tcpdump -i lo -nn -A -s0 'udp port 5001 or udp port 5002 or udp port 5003 or udp port 40000 or udp port 4443 or udp port 40002 or udp port 40003'" Enter
+        tmux send-keys -t $SESSION:0.5 "sudo tcpdump -i any -nn -A -s0 'udp port 4443 or udp port 5001 or udp port 5002 or udp port 5003 or udp port 40000 or udp port 40002 or udp port 40004'" Enter
 
         tmux attach-session -t $SESSION
         ;;

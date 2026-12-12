@@ -41,7 +41,7 @@ SIMPLE_APPS := client peer_server onion_node1 onion_node2 onion_node3 \
                translator local_receiver gen_keys keygen
 
 $(addprefix $(BIN_DIR)/,$(SIMPLE_APPS)): $(BIN_DIR)/%: src/apps/%.c $(LIB_OBJS) | $(BIN_DIR)
-	$(CC) $(CFLAGS) $< $(LIB_OBJS) -o $@ -lm
+	$(CC) $(CFLAGS) $< $(LIB_OBJS) -o $@ -lm -lcrypto
 
 # ── eBPF-скелет ────────────────────────────────────────────────
 $(EBPF_DIR)/vmlinux.h:
