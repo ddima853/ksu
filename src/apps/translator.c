@@ -289,7 +289,7 @@ int main(int argc, char **argv) {
                     ro += (int)kl;
 
                     uint8_t sig[64];
-                    crypto_ed25519_sign(sig, privkey, rp, ro);
+                    crypto_ed25519_sign(sig, privkey, kp, kl);
 
                     memcpy(rp + ro, sig, 64);
                     ro += 64;
