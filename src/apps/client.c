@@ -102,19 +102,20 @@ static int names_service(const char *mode, const char *name,
             return 1;
         }
 
-        uint16_t ksx_len = (uint16_t)((rb[0] << 8) | rb[1]);
+        uint16_t ksx_data_len = (uint16_t)((rb[0] << 8) | rb[1]);
         uint8_t *ksx_data = rb + 2;
 
-        if ((size_t)rn < 2 + (size_t)ksx_len + 64) {
-            printf("[Client] пакет повреждён (rn=%zd ksx_len=%u)\n", rn,
-                   ksx_len);
+        if ((size_t)rn < 2 + (size_t)ksx_data_len + 64) {
+            printf("[Client] пакет повреждён (rn=%zd ksx_data_len=%u)\n", rn,
+                   ksx_data_len);
             close(ts);
             return 1;
         }
 
-        uint8_t *signature = ksx_data + ksx_len;
+        uint8_t *signature = ksx_data + ksx_data_len;
 
-        if (crypto_ed25519_check(signature, pubkey, ksx_data, ksx_len) != 0) {
+        if (crypto_ed25519_check(signature, pubkey, ksx_data, ksx_data_len) !=
+            0) {
             printf("[Client] ПОДПИСЬ НЕВЕРНА! Ответ поддельный\n");
             close(ts);
             return 1;
@@ -122,8 +123,8 @@ static int names_service(const char *mode, const char *name,
 
         uint8_t rt;
         uint8_t rd[8192];
-        int dl =
-            ksx_session_unpack(&tk, ksx_data, ksx_len, &rt, rd, sizeof(rd));
+        int dl = ksx_session_unpack(&tk, ksx_data, ksx_data_len, &rt, rd,
+                                    sizeof(rd));
         if (dl < 0 || rt != KSX_TYPE_LIST) {
             printf("[Client] битый ответ (rt=%02x dl=%d)\n", rt, dl);
             close(ts);
