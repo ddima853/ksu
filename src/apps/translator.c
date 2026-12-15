@@ -129,6 +129,7 @@ int main(int argc, char **argv) {
     derive_service_key();
     printf("[Translator] SERVICE_KEY derived from TRANSLATOR_HASH\n");
 
+    /* ── Ed25519 ключи (Monocypher 2.x API) ── */
     uint8_t seed[32];
     uint8_t pubkey[32];
     uint8_t privkey[64];
@@ -140,7 +141,8 @@ int main(int argc, char **argv) {
     }
     fclose(kf);
 
-    crypto_sign_ed25519_seed_keypair(pubkey, privkey, seed);
+    /* Monocypher 2.x: crypto_ed25519_key_pair(secret, public, seed) */
+    crypto_ed25519_key_pair(privkey, pubkey, seed);
 
     char pub_path[512];
     snprintf(pub_path, sizeof(pub_path), "%s/ksu/keys/translator_ed25519.pub",
@@ -240,8 +242,10 @@ int main(int argc, char **argv) {
                 size_t p = ksx_session_pack(&name_ksx, KSX_TYPE_LIST, list, ll,
                                             pkt, 8192);
 
+                /* Monocypher 2.x: crypto_ed25519_sign(sig, msg, msg_len,
+                 * secret) */
                 uint8_t sig[64];
-                crypto_sign_ed25519_detached(sig, NULL, pkt, p, privkey);
+                crypto_ed25519_sign(sig, pkt, p, privkey);
                 memcpy(pkt + p, sig, 64);
                 p += 64;
 
@@ -276,8 +280,9 @@ int main(int argc, char **argv) {
                     size_t kl = ksx_session_pack(&name_ksx, KSX_TYPE_LIST, list,
                                                  ll, kp, sizeof(kp));
 
+                    /* Monocypher 2.x подпись */
                     uint8_t sig[64];
-                    crypto_sign_ed25519_detached(sig, NULL, kp, kl, privkey);
+                    crypto_ed25519_sign(sig, kp, kl, privkey);
 
                     uint8_t rp[8192 + 64];
                     int ro = 0;
