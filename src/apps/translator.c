@@ -280,18 +280,16 @@ int main(int argc, char **argv) {
                     size_t kl = ksx_session_pack(&name_ksx, KSX_TYPE_LIST, list,
                                                  ll, kp, sizeof(kp));
 
-                    /* Monocypher 2.x подпись */
-                    uint8_t sig[64];
-                    crypto_ed25519_sign(sig, privkey, kp, kl);
-
                     uint8_t rp[8192 + 64];
                     int ro = 0;
 
                     memcpy(rp + ro, buf + 6, 40);
                     ro += 40;
-
                     memcpy(rp + ro, kp, kl);
                     ro += (int)kl;
+
+                    uint8_t sig[64];
+                    crypto_ed25519_sign(sig, privkey, rp, ro);
 
                     memcpy(rp + ro, sig, 64);
                     ro += 64;
