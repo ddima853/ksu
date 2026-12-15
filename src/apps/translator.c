@@ -245,7 +245,7 @@ int main(int argc, char **argv) {
                 /* Monocypher 2.x: crypto_ed25519_sign(sig, msg, msg_len,
                  * secret) */
                 uint8_t sig[64];
-                crypto_ed25519_sign(sig, pkt, p, privkey);
+                crypto_ed25519_sign(sig, privkey, pkt, p);
                 memcpy(pkt + p, sig, 64);
                 p += 64;
 
@@ -282,7 +282,7 @@ int main(int argc, char **argv) {
 
                     /* Monocypher 2.x подпись */
                     uint8_t sig[64];
-                    crypto_ed25519_sign(sig, kp, kl, privkey);
+                    crypto_ed25519_sign(sig, privkey, kp, kl);
 
                     uint8_t rp[8192 + 64];
                     int ro = 0;
