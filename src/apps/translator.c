@@ -238,16 +238,17 @@ int main(int argc, char **argv) {
                 uint8_t list[4096];
                 size_t ll = build_list(list, sizeof(list));
 
-                uint8_t pkt[8192 + 64];
+                uint8_t pkt[8192 + 64 + 2];
                 size_t p = ksx_session_pack(&name_ksx, KSX_TYPE_LIST, list, ll,
-                                            pkt, 8192);
+                                            pkt + 2, 8192);
 
-                /* Monocypher 2.x: crypto_ed25519_sign(sig, msg, msg_len,
-                 * secret) */
+                pkt[0] = (p >> 8) & 0xFF;
+                pkt[1] = p & 0xFF;
+
                 uint8_t sig[64];
-                crypto_ed25519_sign(sig, privkey, pkt, p);
-                memcpy(pkt + p, sig, 64);
-                p += 64;
+                crypto_ed25519_sign(sig, privkey, pkt + 2, p);
+                memcpy(pkt + 2 + p, sig, 64);
+                p += 64 + 2;
 
                 sendto(sock, pkt, p, 0, (struct sockaddr *)&from, fl);
                 printf("[Names] отдал список (прямой): %d имён\n", g_n_names);
@@ -280,11 +281,15 @@ int main(int argc, char **argv) {
                     size_t kl = ksx_session_pack(&name_ksx, KSX_TYPE_LIST, list,
                                                  ll, kp, sizeof(kp));
 
-                    uint8_t rp[8192 + 64];
+                    uint8_t rp[8192 + 64 + 2];
                     int ro = 0;
 
                     memcpy(rp + ro, buf + 6, 40);
                     ro += 40;
+
+                    rp[ro++] = (kl >> 8) & 0xFF;
+                    rp[ro++] = kl & 0xFF;
+
                     memcpy(rp + ro, kp, kl);
                     ro += (int)kl;
 

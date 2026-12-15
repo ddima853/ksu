@@ -102,22 +102,26 @@ static int names_service(const char *mode, const char *name,
             return 1;
         }
 
-        size_t data_len = rn - 64;
-        uint8_t *signature = rb + data_len;
+        // Читаем длину KSX из первых 2 байт
+        if (rn < 2) {
+            printf("[Client] ответ слишком короткий\n");
+            close(ts);
+            return 1;
+        }
+        uint16_t ksx_len = (rb[0] << 8) | rb[1];
+        uint8_t *ksx_data = rb + 2;
 
-        // ---
-        printf("[DEBUG] получил %zd байт, data_len=%zu\n", rn, data_len);
-        printf("[DEBUG] первые 16 байт данных: ");
-        for (int i = 0; i < 16 && i < data_len; i++)
-            printf("%02x ", rb[i]);
-        printf("\n");
-        printf("[DEBUG] подпись: ");
-        for (int i = 0; i < 16; i++)
-            printf("%02x ", signature[i]);
-        printf("...\n");
-        // ---
+        // Проверяем что подпись влезает
+        if (rn < 2 + ksx_len + 64) {
+            printf("[Client] пакет повреждён (rn=%zd ksx_len=%u)\n", rn,
+                   ksx_len);
+            close(ts);
+            return 1;
+        }
 
-        if (crypto_ed25519_check(signature, pubkey, rb, data_len) != 0) {
+        uint8_t *signature = ksx_data + ksx_len;
+
+        if (crypto_ed25519_check(signature, pubkey, ksx_data, ksx_len) != 0) {
             printf("[Client] ПОДПИСЬ НЕВЕРНА! Ответ поддельный\n");
             close(ts);
             return 1;
@@ -125,7 +129,8 @@ static int names_service(const char *mode, const char *name,
 
         uint8_t rt;
         uint8_t rd[8192];
-        int dl = ksx_session_unpack(&tk, rb, data_len, &rt, rd, sizeof(rd));
+        int dl =
+            ksx_session_unpack(&tk, ksx_data, ksx_len, &rt, rd, sizeof(rd));
         if (dl < 0 || rt != KSX_TYPE_LIST) {
             printf("[Client] битый ответ (rt=%02x dl=%d)\n", rt, dl);
             close(ts);
