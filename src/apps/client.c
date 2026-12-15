@@ -1,6 +1,7 @@
 #include "ksu_handshake.h"
 #include "ksu_protocol.h"
 #include "ksx_session.h"
+#include "monocypher-ed25519.h"
 #include "monocypher.h"
 #include <arpa/inet.h>
 #include <openssl/sha.h>
@@ -49,7 +50,8 @@ static int load_id_key(const char *path, uint8_t sec_out[64],
     return 0;
 }
 
-static int names_service(const char *mode, const char *name) {
+static int names_service(const char *mode, const char *name,
+                         const uint8_t *pubkey) {
     int ts = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (ts < 0) {
         perror("socket names");
@@ -83,7 +85,7 @@ static int names_service(const char *mode, const char *name) {
         struct timeval tv = {5, 0};
         setsockopt(ts, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
-        uint8_t rb[8192];
+        uint8_t rb[8192 + 64];
         struct sockaddr_in rf;
         socklen_t rl = sizeof(rf);
         ssize_t rn =
@@ -94,9 +96,24 @@ static int names_service(const char *mode, const char *name) {
             return 1;
         }
 
+        if (rn < 64) {
+            printf("[Client] ответ слишком короткий (%zd байт)\n", rn);
+            close(ts);
+            return 1;
+        }
+
+        size_t data_len = rn - 64;
+        uint8_t *signature = rb + data_len;
+
+        if (crypto_ed25519_check(signature, rb, data_len, pubkey) != 0) {
+            printf("[Client] ПОДПИСЬ НЕВЕРНА! Ответ поддельный\n");
+            close(ts);
+            return 1;
+        }
+
         uint8_t rt;
         uint8_t rd[8192];
-        int dl = ksx_session_unpack(&tk, rb, (size_t)rn, &rt, rd, sizeof(rd));
+        int dl = ksx_session_unpack(&tk, rb, data_len, &rt, rd, sizeof(rd));
         if (dl < 0 || rt != KSX_TYPE_LIST) {
             printf("[Client] битый ответ (rt=%02x dl=%d)\n", rt, dl);
             close(ts);
@@ -115,11 +132,21 @@ static int names_service(const char *mode, const char *name) {
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
 
+    uint8_t pubkey[32];
+    FILE *f = fopen("keys/translator_ed25519.pub", "rb");
+    if (!f || fread(pubkey, 1, 32, f) != 32) {
+        fprintf(stderr, "Cannot load translator public key\n");
+        if (f)
+            fclose(f);
+        return 1;
+    }
+    fclose(f);
+
     const char *mode = (argc > 1) ? argv[1] : "msg";
     const char *name = (argc > 2) ? argv[2] : "anon";
 
     if (strcmp(mode, "npub") == 0 || strcmp(mode, "nget") == 0)
-        return names_service(mode, name);
+        return names_service(mode, name, pubkey);
 
     int sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (sock < 0) {
