@@ -105,6 +105,18 @@ static int names_service(const char *mode, const char *name,
         size_t data_len = rn - 64;
         uint8_t *signature = rb + data_len;
 
+        // ---
+        printf("[DEBUG] получил %zd байт, data_len=%zu\n", rn, data_len);
+        printf("[DEBUG] первые 16 байт данных: ");
+        for (int i = 0; i < 16 && i < data_len; i++)
+            printf("%02x ", rb[i]);
+        printf("\n");
+        printf("[DEBUG] подпись: ");
+        for (int i = 0; i < 16; i++)
+            printf("%02x ", signature[i]);
+        printf("...\n");
+        // ---
+
         if (crypto_ed25519_check(signature, pubkey, rb, data_len) != 0) {
             printf("[Client] ПОДПИСЬ НЕВЕРНА! Ответ поддельный\n");
             close(ts);

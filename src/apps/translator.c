@@ -288,6 +288,15 @@ int main(int argc, char **argv) {
                     memcpy(rp + ro, kp, kl);
                     ro += (int)kl;
 
+                    // ---
+
+                    printf("[DEBUG] подписал %zu байт, первые 16: ", kl);
+                    for (int i = 0; i < 16 && i < kl; i++)
+                        printf("%02x ", kp[i]);
+                    printf("\n");
+
+                    // ---
+
                     uint8_t sig[64];
                     crypto_ed25519_sign(sig, privkey, kp, kl);
 
