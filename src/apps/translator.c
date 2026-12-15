@@ -150,6 +150,7 @@ int main(int argc, char **argv) {
         perror("Cannot create public key file");
         return 1;
     }
+
     fwrite(pubkey, 1, 32, pf);
     fclose(pf);
     printf("[Translator] Public key saved to %s\n", pub_path);
