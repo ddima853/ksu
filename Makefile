@@ -7,15 +7,15 @@ EBPF_DIR := $(HOME)/kryo-arch/ebpf-server
 BUILD_DIR := $(KSU_DIR)/build
 BIN_DIR := $(KSU_DIR)/bin
 
-INC := -I$(KSU_DIR)/include/ksu -I$(KSU_DIR)/include/ksx -I$(KSU_DIR)/include -I$(KSU_DIR)/vendor/monocypher/src -I$(EBPF_DIR)
+INC := -I$(KSU_DIR)/include/ksu -I$(KSU_DIR)/include/ksx -I$(KSU_DIR)/include -I$(KSU_DIR)/vendor/monocypher/src -I$(KSU_DIR)/vendor/monocypher/src/optional -I$(EBPF_DIR)
 CFLAGS := -O2 -Wall -Wextra $(INC)
 
 KSU_OBJS := $(BUILD_DIR)/ksu_protocol.o $(BUILD_DIR)/ksu_handshake.o
 KSX_OBJS := $(BUILD_DIR)/ksx_cipher.o $(BUILD_DIR)/ksx_packet.o $(BUILD_DIR)/ksx_superposition.o $(BUILD_DIR)/ksx_session.o
-MONO_OBJS := $(BUILD_DIR)/monocypher.o
+MONO_OBJS := $(BUILD_DIR)/monocypher.o $(BUILD_DIR)/monocypher-ed25519.o
 LIB_OBJS := $(KSU_OBJS) $(KSX_OBJS) $(MONO_OBJS)
 
-vpath %.c src/ksu src/ksx vendor/monocypher/src
+vpath %.c src/ksu src/ksx vendor/monocypher/src vendor/monocypher/src/optional
 
 .PHONY: all clean ebpf
 
