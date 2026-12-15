@@ -85,7 +85,7 @@ static int names_service(const char *mode, const char *name,
         struct timeval tv = {5, 0};
         setsockopt(ts, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
-        uint8_t rb[8192 + 64];
+        uint8_t rb[2 + 8192 + 64];
         struct sockaddr_in rf;
         socklen_t rl = sizeof(rf);
         ssize_t rn =
@@ -96,23 +96,16 @@ static int names_service(const char *mode, const char *name,
             return 1;
         }
 
-        if (rn < 64) {
-            printf("[Client] ответ слишком короткий (%zd байт)\n", rn);
-            close(ts);
-            return 1;
-        }
-
-        // Читаем длину KSX из первых 2 байт
         if (rn < 2) {
             printf("[Client] ответ слишком короткий\n");
             close(ts);
             return 1;
         }
-        uint16_t ksx_len = (rb[0] << 8) | rb[1];
+
+        uint16_t ksx_len = (uint16_t)((rb[0] << 8) | rb[1]);
         uint8_t *ksx_data = rb + 2;
 
-        // Проверяем что подпись влезает
-        if (rn < 2 + ksx_len + 64) {
+        if ((size_t)rn < 2 + (size_t)ksx_len + 64) {
             printf("[Client] пакет повреждён (rn=%zd ksx_len=%u)\n", rn,
                    ksx_len);
             close(ts);
